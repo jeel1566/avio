@@ -6,7 +6,7 @@ export const siteConfig = {
     "We help organizations find exceptional talent and provide strategic advisory to build stronger, future-ready businesses.",
   contact: {
     address: "Ahmedabad, Gujarat, India",
-    phone: "+91 88491 53076",
+    phone: "+91 80003 52767",
     email: "connect@aivoadvision.com",
     linkedin: "https://linkedin.com/company/aivo-advision",
     workingHours: "Mon - Sat: 9:00 AM - 7:00 PM IST",

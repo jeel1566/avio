@@ -325,7 +325,7 @@ export function CareerFormSection() {
                   </label>
                   <input
                     type="tel"
-                    placeholder="+91 88491 53076"
+                    placeholder="+91 80003 52767"
                     value={form.mobile}
                     onChange={(e) => updateField("mobile", e.target.value)}
                     className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
