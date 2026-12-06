@@ -81,7 +81,7 @@ export function Hero() {
             <div className="relative w-full max-w-[620px] mx-auto">
               <Image
                 src="/assets/hero_collage.png"
-                alt="Modern Corporate Executive Collage - Avio Advision"
+                alt="Modern Corporate Executive Collage - Aivo Advision"
                 width={1060}
                 height={763}
                 priority

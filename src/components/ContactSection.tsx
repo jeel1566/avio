@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import { siteConfig } from "@/config/site";
+import { isValidEmail, isValidMobile } from "@/lib/formValidation";
 import {
   MapPin,
   PhoneCall,
@@ -37,7 +38,26 @@ export function ContactSection() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.companyName || !formData.contactPerson || !formData.workEmail || !formData.mobile) return;
+
+    const companyName = formData.companyName.trim();
+    const contactPerson = formData.contactPerson.trim();
+    const workEmail = formData.workEmail.trim();
+    const mobile = formData.mobile.trim();
+
+    if (!companyName || !contactPerson || !workEmail || !mobile) {
+      setErrorMessage("Please fill in all required fields.");
+      return;
+    }
+
+    if (!isValidEmail(workEmail)) {
+      setErrorMessage("Please enter a valid business email address.");
+      return;
+    }
+
+    if (!isValidMobile(mobile)) {
+      setErrorMessage("Please enter a valid 10-digit mobile number.");
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -46,17 +66,28 @@ export function ContactSection() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          companyName,
+          contactPerson,
+          workEmail,
+          mobile,
+        }),
       });
 
-      const data = await res.json();
+      let data: { success?: boolean; error?: string } | null = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
 
-      if (res.ok && data.success) {
+      if (res.ok && data?.success) {
         setSubmitted(true);
       } else {
-        setErrorMessage(data.error || "Failed to submit mandate inquiry. Please try again.");
+        setErrorMessage(data?.error || "Failed to submit mandate inquiry. Please try again.");
       }
-    } catch (err) {
+    } catch {
       setErrorMessage("Network error occurred. Please check your connection and try again.");
     } finally {
       setIsSubmitting(false);
@@ -173,7 +204,7 @@ export function ContactSection() {
                     rel="noopener noreferrer"
                     className="text-xs sm:text-sm text-[#5A6A80] hover:text-[#C48B28] transition-colors font-medium"
                   >
-                    linkedin.com/company/avio-advision
+                    linkedin.com/company/aivo-advision
                   </a>
                 </div>
               </div>
@@ -234,7 +265,7 @@ export function ContactSection() {
                 Executive & Corporate Tie-Up
               </h3>
               <p className="text-xs sm:text-sm text-[#5A6A80] mb-6">
-                Mandate Avio Advision for leadership hiring, strategic talent acquisition, or executive advisory.
+                Mandate Aivo Advision for leadership hiring, strategic talent acquisition, or executive advisory.
               </p>
 
               {submitted ? (

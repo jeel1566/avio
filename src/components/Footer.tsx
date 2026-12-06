@@ -175,7 +175,7 @@ export function Footer() {
         {/* Bottom Bar: Copyright & Policy Links */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/50">
           <p>
-            &copy; 2026 Avio Advision LLP. All rights reserved.
+            &copy; 2026 Aivo Advision LLP. All rights reserved.
           </p>
 
           <div className="flex items-center gap-6">

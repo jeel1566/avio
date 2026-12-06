@@ -24,7 +24,7 @@ export function Logo({
       >
         <Image
           src="/assets/logo_transparent.png"
-          alt="Avio Advision LLP"
+          alt="Aivo Advision LLP"
           fill
           priority
           sizes="60px"
@@ -39,7 +39,7 @@ export function Logo({
               light ? "text-white" : "text-navy-900"
             }`}
           >
-            AVIO ADVISION
+            AIVO ADVISION
           </span>
           <span
             className={`text-[9.5px] uppercase tracking-[0.22em] font-semibold mt-1 ${

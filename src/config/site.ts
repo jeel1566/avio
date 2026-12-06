@@ -1,14 +1,14 @@
 export const siteConfig = {
-  name: "Avio Advision LLP",
+  name: "Aivo Advision LLP",
   tagline: "Connecting Talent, Building Businesses.",
   subtagline: "People | Partnerships | Progress",
   description:
     "We help organizations find exceptional talent and provide strategic advisory to build stronger, future-ready businesses.",
   contact: {
     address: "Ahmedabad, Gujarat, India",
-    phone: "+91 98765 43210",
-    email: "connect@avioadvision.com",
-    linkedin: "https://linkedin.com/company/avio-advision",
+    phone: "+91 88491 53076",
+    email: "connect@aivoadvision.com",
+    linkedin: "https://linkedin.com/company/aivo-advision",
     workingHours: "Mon - Sat: 9:00 AM - 7:00 PM IST",
   },
   stats: [

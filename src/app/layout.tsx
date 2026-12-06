@@ -17,16 +17,16 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Avio Advision LLP | Connecting Talent, Building Businesses",
+  title: "Aivo Advision LLP | Connecting Talent, Building Businesses",
   description:
     "Executive search, talent acquisition and strategic advisory for growing organizations. Connecting exceptional people with forward-thinking businesses to create long-term value.",
   icons: {
     icon: "/icon.svg",
   },
   openGraph: {
-    title: "Avio Advision LLP",
+    title: "Aivo Advision LLP",
     description: "Connecting Talent, Building Businesses.",
-    siteName: "Avio Advision LLP",
+    siteName: "Aivo Advision LLP",
     type: "website",
   },
 };

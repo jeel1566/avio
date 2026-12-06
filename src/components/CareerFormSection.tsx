@@ -5,6 +5,12 @@ import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import confetti from "canvas-confetti";
 import {
+  isValidEmail,
+  isValidMobile,
+  MAX_RESUME_SIZE_MB,
+  validateResumeMeta,
+} from "@/lib/formValidation";
+import {
   UploadSimple,
   CheckCircle,
   WarningCircle,
@@ -39,6 +45,7 @@ export function CareerFormSection() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle");
   const [statusMessage, setStatusMessage] = useState("");
@@ -46,48 +53,75 @@ export function CareerFormSection() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const updateField = (field: keyof FormState, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  };
+
   const validate = (): boolean => {
     const errors: Partial<FormState> = {};
     if (!form.fullName.trim()) errors.fullName = "Full name is required";
     if (!form.email.trim()) {
       errors.email = "Email address is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    } else if (!isValidEmail(form.email)) {
       errors.email = "Please enter a valid email address";
     }
     if (!form.mobile.trim()) {
       errors.mobile = "Mobile number is required";
-    } else if (form.mobile.replace(/\D/g, "").length < 10) {
+    } else if (!isValidMobile(form.mobile)) {
       errors.mobile = "Please enter a valid 10-digit mobile number";
     }
     if (!form.pinCode.trim()) errors.pinCode = "PIN Code is required";
     if (!form.location.trim()) errors.location = "Location / Area is required";
 
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setFileError("File size exceeds 5MB limit. Please upload a smaller file.");
-      setSelectedFile(null);
-      return;
+    let missingResume = false;
+    if (!selectedFile) {
+      setFileError(`Please upload your resume (PDF, DOC, or DOCX, max ${MAX_RESUME_SIZE_MB}MB).`);
+      missingResume = true;
     }
 
-    // Validate format
-    const allowedExtensions = ["pdf", "doc", "docx"];
-    const ext = file.name.split(".").pop()?.toLowerCase();
-    if (!ext || !allowedExtensions.includes(ext)) {
-      setFileError("Unsupported format. Please upload PDF, DOC, or DOCX.");
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0 && !missingResume;
+  };
+
+  const validateAndSelectFile = (file: File | undefined) => {
+    if (!file) return;
+
+    const validationError = validateResumeMeta(file.name, file.size);
+    if (validationError) {
+      setFileError(validationError);
       setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setFileError(null);
     setSelectedFile(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    validateAndSelectFile(e.target.files?.[0]);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    validateAndSelectFile(e.dataTransfer.files?.[0]);
   };
 
   const handleRemoveFile = () => {
@@ -98,46 +132,43 @@ export function CareerFormSection() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (!validate() || !selectedFile) return;
 
     setIsSubmitting(true);
     setSubmitStatus("idle");
     setStatusMessage("");
 
     try {
-      let resumeBase64: string | null = null;
-      let resumeFileName: string | null = null;
-      let resumeMimeType: string | null = null;
-
-      if (selectedFile) {
-        resumeFileName = selectedFile.name;
-        resumeMimeType = selectedFile.type;
-        const buffer = await selectedFile.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        let binary = "";
-        for (let i = 0; i < bytes.byteLength; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        resumeBase64 = btoa(binary);
-      }
+      const payload = new FormData();
+      payload.append("fullName", form.fullName.trim());
+      payload.append("email", form.email.trim());
+      payload.append("mobile", form.mobile.trim());
+      payload.append("pinCode", form.pinCode.trim());
+      payload.append("location", form.location.trim());
+      payload.append("resume", selectedFile);
 
       const res = await fetch("/api/apply", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          resumeBase64,
-          resumeFileName,
-          resumeMimeType,
-        }),
+        body: payload,
       });
 
-      const data = await res.json();
+      if (res.status === 413) {
+        setSubmitStatus("error");
+        setStatusMessage(`Resume file is too large. Please keep it under ${MAX_RESUME_SIZE_MB}MB.`);
+        return;
+      }
 
-      if (res.ok && data.success) {
+      let data: { success?: boolean; message?: string; error?: string } | null = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
+      if (res.ok && data?.success) {
         setSubmitStatus("success");
         setStatusMessage(
-          data.message || "Thank you! Your profile has been received. Our advisory team will review your credentials."
+          data.message || "Thank you! Your profile and resume have been received. Our advisory team will review your credentials."
         );
         // Trigger celebratory confetti
         confetti({
@@ -156,10 +187,11 @@ export function CareerFormSection() {
           location: "",
         });
         setSelectedFile(null);
+        setFileError(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       } else {
         setSubmitStatus("error");
-        setStatusMessage(data.error || "Failed to submit application. Please try again.");
+        setStatusMessage(data?.error || "Failed to submit application. Please try again.");
       }
     } catch {
       setSubmitStatus("error");
@@ -252,9 +284,9 @@ export function CareerFormSection() {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder="e.g. Kevil Shah"
                     value={form.fullName}
-                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    onChange={(e) => updateField("fullName", e.target.value)}
                     className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
                       fieldErrors.fullName ? "border-rose-400 bg-rose-50/20" : "border-[#0B1F3A]/15 hover:border-[#0B1F3A]/30"
                     }`}
@@ -271,9 +303,9 @@ export function CareerFormSection() {
                   </label>
                   <input
                     type="email"
-                    placeholder="e.g. rahul@example.com"
+                    placeholder="e.g. kevil@example.com"
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => updateField("email", e.target.value)}
                     className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
                       fieldErrors.email ? "border-rose-400 bg-rose-50/20" : "border-[#0B1F3A]/15 hover:border-[#0B1F3A]/30"
                     }`}
@@ -293,9 +325,9 @@ export function CareerFormSection() {
                   </label>
                   <input
                     type="tel"
-                    placeholder="+91 98765 43210"
+                    placeholder="+91 88491 53076"
                     value={form.mobile}
-                    onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                    onChange={(e) => updateField("mobile", e.target.value)}
                     className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
                       fieldErrors.mobile ? "border-rose-400 bg-rose-50/20" : "border-[#0B1F3A]/15 hover:border-[#0B1F3A]/30"
                     }`}
@@ -314,7 +346,7 @@ export function CareerFormSection() {
                     type="text"
                     placeholder="e.g. 380015"
                     value={form.pinCode}
-                    onChange={(e) => setForm({ ...form, pinCode: e.target.value })}
+                    onChange={(e) => updateField("pinCode", e.target.value)}
                     className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
                       fieldErrors.pinCode ? "border-rose-400 bg-rose-50/20" : "border-[#0B1F3A]/15 hover:border-[#0B1F3A]/30"
                     }`}
@@ -334,7 +366,7 @@ export function CareerFormSection() {
                   type="text"
                   placeholder="e.g. Bodakdev / SG Highway, Ahmedabad"
                   value={form.location}
-                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  onChange={(e) => updateField("location", e.target.value)}
                   className={`w-full px-4 py-3.5 rounded-xl bg-[#FAF8F5] border text-sm text-[#0B1F3A] placeholder-[#8C9AA8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C48B28]/30 transition-all ${
                     fieldErrors.location ? "border-rose-400 bg-rose-50/20" : "border-[#0B1F3A]/15 hover:border-[#0B1F3A]/30"
                   }`}
@@ -347,7 +379,10 @@ export function CareerFormSection() {
               {/* Row 4: Resume / CV Upload Dropzone */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#0B1F3A] mb-2">
-                  Resume / Curriculum Vitae (PDF, DOC, DOCX up to 5MB)
+                  Resume / Curriculum Vitae <span className="text-[#C48B28]">*</span>{" "}
+                  <span className="normal-case font-medium text-[#5A6A80]">
+                    (PDF, DOC, DOCX up to {MAX_RESUME_SIZE_MB}MB)
+                  </span>
                 </label>
                 
                 <input
@@ -362,16 +397,25 @@ export function CareerFormSection() {
                 {!selectedFile ? (
                   <label
                     htmlFor="resume-file-input"
-                    className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[#0B1F3A]/20 rounded-2xl bg-[#FAF8F5] hover:bg-white hover:border-[#C48B28] transition-all cursor-pointer group"
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    className={`flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-2xl transition-all cursor-pointer group ${
+                      isDragging
+                        ? "border-[#C48B28] bg-[#F3EAD8]/30 scale-[1.01]"
+                        : fileError
+                          ? "border-rose-400 bg-rose-50/20 hover:border-rose-500"
+                          : "border-[#0B1F3A]/20 bg-[#FAF8F5] hover:bg-white hover:border-[#C48B28]"
+                    }`}
                   >
                     <div className="w-12 h-12 rounded-full bg-[#F3EAD8] flex items-center justify-center text-[#C48B28] group-hover:scale-110 transition-transform mb-3 shadow-xs">
                       <UploadSimple size={24} weight="bold" />
                     </div>
                     <p className="text-sm font-semibold text-[#0B1F3A] text-center">
-                      Choose file or drag & drop here
+                      {isDragging ? "Drop your resume here" : "Choose file or drag & drop here"}
                     </p>
                     <p className="text-xs text-[#5A6A80] mt-1">
-                      PDF, DOC, DOCX (Max 5MB)
+                      PDF, DOC, DOCX (Max {MAX_RESUME_SIZE_MB}MB)
                     </p>
                   </label>
                 ) : (
@@ -456,7 +500,7 @@ export function CareerFormSection() {
 
               <h3 className="font-serif text-2xl sm:text-3xl font-bold mb-4 leading-snug">
                 Why Senior Leaders <br />
-                <span className="text-[#D4AB53]">Trust Avio Advision.</span>
+                <span className="text-[#D4AB53]">Trust Aivo Advision.</span>
               </h3>
 
               <p className="text-xs text-white/70 leading-relaxed mb-8">
@@ -536,7 +580,7 @@ export function CareerFormSection() {
                   Exceptional organizations are built by exceptional people. We ensure top talent finds the platform it truly deserves.
                 </p>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A6A80]">
-                  Avio Advision LLP &bull; Executive Search
+                  Aivo Advision LLP &bull; Executive Search
                 </p>
               </div>
             </div>

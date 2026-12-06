@@ -87,7 +87,7 @@ export function AboutSection() {
             <div className="relative w-full max-w-[760px]">
               <Image
                 src="/assets/about_stronger_tomorrow.png"
-                alt="Stronger Tomorrow Together - Avio Advision"
+                alt="Stronger Tomorrow Together - Aivo Advision"
                 width={1686}
                 height={933}
                 priority
@@ -112,7 +112,7 @@ export function AboutSection() {
             <div className="relative w-full max-w-[620px]">
               <Image
                 src="/assets/about_connections_sunset.png"
-                alt="Building Meaningful Connections at Sunset - Avio Advision"
+                alt="Building Meaningful Connections at Sunset - Aivo Advision"
                 width={1568}
                 height={1003}
                 className="w-full h-auto object-contain drop-shadow-xl transition-transform duration-700 hover:scale-[1.01]"

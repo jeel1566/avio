@@ -1,80 +1,51 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isValidEmail, isValidMobile } from "@/lib/formValidation";
+import {
+  postToGoogleWebhook,
+  WebhookConfigError,
+  WebhookUpstreamError,
+} from "@/lib/googleWebhook";
+
+export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const {
-      companyName,
-      contactPerson,
-      workEmail,
-      mobile,
-      serviceRequired,
-      location,
-      mandateDetails,
-    } = body;
+    const body = (await req.json()) as Record<string, unknown>;
+    const companyName = String(body.companyName || "").trim();
+    const contactPerson = String(body.contactPerson || "").trim();
+    const workEmail = String(body.workEmail || "").trim();
+    const mobile = String(body.mobile || "").trim();
+    const serviceRequired = String(body.serviceRequired || "Executive Search").trim();
+    const location = String(body.location || "N/A").trim();
+    const mandateDetails = String(body.mandateDetails || "N/A").trim();
 
-    // Server-side validation
     if (!companyName || !contactPerson || !workEmail || !mobile) {
       return NextResponse.json(
         {
           success: false,
-          error: "Please fill in all required fields (Company Name, Contact Person, Work Email, Mobile).",
+          error:
+            "Please fill in all required fields (Company Name, Contact Person, Work Email, Mobile).",
         },
         { status: 400 }
       );
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(workEmail)) {
+    if (!isValidEmail(workEmail)) {
       return NextResponse.json(
         { success: false, error: "Please provide a valid work email address." },
         { status: 400 }
       );
     }
 
-    const webhookUrl = process.env.GOOGLE_SCRIPT_WEBHOOK_URL;
-
-    // If webhook URL is configured in .env.local, forward to Google Apps Script
-    if (webhookUrl && webhookUrl.startsWith("https://script.google.com/macros/s/")) {
-      try {
-        const gasResponse = await fetch(webhookUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            type: "contact",
-            companyName,
-            contactPerson,
-            workEmail,
-            mobile,
-            serviceRequired: serviceRequired || "Executive Search",
-            location: location || "N/A",
-            mandateDetails: mandateDetails || "N/A",
-            submittedAt: new Date().toISOString(),
-          }),
-        });
-
-        const gasResult = await gasResponse.json();
-
-        return NextResponse.json({
-          success: true,
-          message: gasResult.message || "Corporate tie-up inquiry recorded successfully.",
-        });
-      } catch (gasError) {
-        console.error("Error communicating with Google Apps Script:", gasError);
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Failed to connect to Google Sheets webhook. Please verify your Apps Script deployment.",
-          },
-          { status: 502 }
-        );
-      }
+    if (!isValidMobile(mobile)) {
+      return NextResponse.json(
+        { success: false, error: "Please provide a valid 10-digit mobile number." },
+        { status: 400 }
+      );
     }
 
-    // Fallback mode for development / preview before Google Apps Script URL is set
-    console.log("[Dev Mode] Corporate Inquiry received without live webhook URL:", {
+    const gasResult = await postToGoogleWebhook({
+      type: "contact",
       companyName,
       contactPerson,
       workEmail,
@@ -82,16 +53,23 @@ export async function POST(req: NextRequest) {
       serviceRequired,
       location,
       mandateDetails,
+      submittedAt: new Date().toISOString(),
     });
 
     return NextResponse.json({
       success: true,
-      message:
-        "Inquiry received in preview mode! (Add GOOGLE_SCRIPT_WEBHOOK_URL in .env.local to sync directly to your live Google Sheet).",
-      devMode: true,
+      message: gasResult.message || "Corporate tie-up inquiry recorded successfully.",
     });
   } catch (error) {
-    console.error("Corporate Inquiry submission error:", error);
+    if (error instanceof WebhookConfigError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 503 });
+    }
+    if (error instanceof WebhookUpstreamError) {
+      console.error("Google Apps Script error (/api/contact):", error.message);
+      return NextResponse.json({ success: false, error: error.message }, { status: 502 });
+    }
+
+    console.error("Corporate Inquiry submission error (/api/contact):", error);
     return NextResponse.json(
       {
         success: false,
